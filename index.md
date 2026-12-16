@@ -405,8 +405,8 @@ title: Arularasan Deivassigamani | AI, Cloud & Engineering
     <div>
       <p class="eyebrow">AI • Cloud • Architecture • Innovation</p>
       <h1>Arularasan Deivassigamani</h1>
-      <p class="headline">Technical Lead building systems that connect architecture, AI, and business outcomes.</p>
-      <p>I am a hands-on technology leader focused on software architecture, cloud engineering, intelligent platforms, and practical AI transformation. My work sits between implementation and strategy: I help teams turn complex business problems into scalable systems that ship, operate, and evolve.</p>
+      <p class="headline">AI Engineering Lead and Full Stack Cloud Engineer building systems that connect architecture, AI, and business outcomes.</p>
+      <p>I am an AI Engineering Lead and Full Stack Cloud Engineer at Ford Motor Company, focused on software architecture, cloud engineering, intelligent platforms, and practical AI transformation. My work sits between implementation and strategy: I help teams turn complex business problems into scalable systems that ship, operate, and evolve.</p>
       <div class="hero-actions">
         <a class="button primary" href="#projects">Explore My Work</a>
         <a class="button secondary" href="#ai-lab">Explore My Thinking</a>
