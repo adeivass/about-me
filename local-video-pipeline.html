@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Local AI Video on a 24 GB Mac | Arularasan Deivassigamani</title>
+    <link rel="icon" type="image/jpeg" href="adeivass.jpeg" />
+    <meta
+      name="description"
+      content="How I set up a 100% local, offline text-to-video and audio pipeline on a 24 GB Apple Silicon Mac using ComfyUI, LTX-2.5 GGUF, Gemma 4, and ffmpeg."
+    />
+    <link rel="canonical" href="https://adeivass.dev/local-video-pipeline.html" />
+    <meta name="theme-color" content="#071521" />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="Local AI Video on a 24 GB Mac | Arularasan Deivassigamani" />
+    <meta
+      property="og:description"
+      content="Notes from getting LTX-2.5 (22B Distilled) running locally on Apple Silicon for 9:16 YouTube Shorts—including the memory math and loader patch."
+    />
+    <meta property="og:url" content="https://adeivass.dev/local-video-pipeline.html" />
+    <meta property="og:image" content="https://adeivass.dev/local-ai-video-mac.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Local AI Video on a 24 GB Mac | Arularasan Deivassigamani" />
+    <meta
+      name="twitter:description"
+      content="Running LTX-2.5 GGUF + Gemma 4 locally on a 24 GB Mac for 9:16 YouTube Shorts."
+    />
+    <meta name="twitter:image" content="https://adeivass.dev/local-ai-video-mac.jpg" />
+    <style>
+      :root {
+        --bg: #071521;
+        --panel: rgba(15, 27, 39, 0.82);
+        --line: rgba(145, 175, 203, 0.2);
+        --text: #ebf2ff;
+        --muted: #afc2d9;
+        --primary: #77d7ff;
+        --primary-2: #8ef0c7;
+        --accent: #98a8ff;
+        --warn: #f7c97e;
+      }
+
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--text);
+        background:
+          radial-gradient(circle at 12% 8%, rgba(119, 215, 255, 0.12), transparent 28%),
+          radial-gradient(circle at 88% 82%, rgba(142, 240, 199, 0.08), transparent 28%),
+          var(--bg);
+        font-family: Inter, "Segoe UI", Arial, sans-serif;
+        line-height: 1.7;
+      }
+
+      a { color: inherit; }
+      :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+
+      .header {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        border-bottom: 1px solid var(--line);
+        background: rgba(7, 21, 33, 0.78);
+        backdrop-filter: blur(12px);
+      }
+      .header-inner {
+        max-width: 1180px;
+        min-height: 72px;
+        margin: 0 auto;
+        padding: 0 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+      }
+      .brand {
+        color: var(--text);
+        font-size: 0.82rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-decoration: none;
+        text-transform: uppercase;
+      }
+      .back {
+        color: var(--muted);
+        font-size: 0.9rem;
+        text-decoration: none;
+      }
+      .back:hover { color: var(--primary); }
+
+      .section-rail {
+        position: fixed;
+        top: 50%;
+        right: 22px;
+        z-index: 4;
+        display: grid;
+        gap: 8px;
+        transform: translateY(-50%);
+      }
+      .section-rail a {
+        display: flex;
+        width: 148px;
+        min-height: 28px;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 8px;
+        border: 1px solid var(--muted);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 0.62rem;
+        letter-spacing: 0.04em;
+        text-decoration: none;
+        text-transform: uppercase;
+        padding: 5px 10px;
+        white-space: nowrap;
+        transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+      }
+      .section-rail a:hover,
+      .section-rail a.is-active {
+        border-color: var(--primary);
+        background: var(--primary);
+        color: #062531;
+      }
+
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 88px 24px 104px;
+      }
+
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(340px, 0.95fr);
+        align-items: center;
+        gap: 48px;
+      }
+      .eyebrow {
+        margin: 0 0 16px;
+        color: var(--primary);
+        font-size: 0.76rem;
+        font-weight: 700;
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+      }
+      h1 {
+        max-width: 720px;
+        margin: 0 0 22px;
+        color: var(--text);
+        font-size: clamp(2.4rem, 5vw, 4.4rem);
+        letter-spacing: -0.055em;
+        line-height: 1.02;
+      }
+      .lede {
+        max-width: 660px;
+        margin: 0;
+        color: var(--muted);
+        font-size: clamp(1.06rem, 1.8vw, 1.28rem);
+        line-height: 1.65;
+      }
+      .meta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 24px;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 5px 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.03);
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-top: 28px;
+      }
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 999px;
+        padding: 12px 20px;
+        font-weight: 700;
+        font-size: 0.92rem;
+        text-decoration: none;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+      .button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 20px 40px rgba(3, 11, 19, 0.35);
+      }
+      .primary {
+        color: #062531;
+        background: linear-gradient(135deg, var(--primary), var(--primary-2));
+      }
+      .secondary {
+        color: var(--text);
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.02);
+      }
+
+      .hero-media {
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        overflow: hidden;
+        background: var(--panel);
+        box-shadow: 0 28px 60px rgba(6, 12, 20, 0.42);
+      }
+      .hero-media img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .hero-caption {
+        padding: 12px 16px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 0.8rem;
+      }
+
+      section.band {
+        max-width: 1020px;
+        margin-top: 96px;
+        padding-top: 34px;
+        border-top: 1px solid var(--line);
+      }
+      section.band h2 {
+        margin: 0 0 14px;
+        font-size: clamp(1.85rem, 3.6vw, 2.9rem);
+        letter-spacing: -0.05em;
+        line-height: 1.06;
+      }
+      section.band p.intro {
+        max-width: 740px;
+        margin: 0 0 22px;
+        color: var(--muted);
+        font-size: 1.06rem;
+      }
+      .prose {
+        max-width: 760px;
+        color: var(--muted);
+        font-size: 1.02rem;
+      }
+      .prose p { margin: 0 0 18px; }
+      .prose strong { color: var(--text); }
+
+      .principle {
+        margin: 24px 0;
+        padding: 20px 24px;
+        border-left: 3px solid var(--primary-2);
+        border-radius: 0 12px 12px 0;
+        color: var(--text);
+        background: var(--panel);
+        font-size: 1.06rem;
+      }
+
+      .context-list {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin: 24px 0;
+        padding: 0;
+        list-style: none;
+      }
+      .context-list li {
+        padding: 16px 18px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.025);
+      }
+      .context-list li strong {
+        display: block;
+        color: var(--primary);
+        font-size: 0.82rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-bottom: 6px;
+      }
+      .context-list li span {
+        color: var(--muted);
+        font-size: 0.94rem;
+      }
+
+      .diagram-card {
+        margin: 28px 0;
+        padding: 22px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: var(--panel);
+        box-shadow: 0 20px 44px rgba(6, 12, 20, 0.28);
+      }
+      .diagram-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .diagram-title {
+        margin: 0;
+        font-size: 0.92rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        color: var(--text);
+      }
+      .diagram-sub {
+        color: var(--muted);
+        font-size: 0.8rem;
+      }
+      .diagram-card svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 22px;
+      }
+      .card {
+        padding: 20px 22px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--panel);
+      }
+      .card h3 {
+        margin: 0 0 8px;
+        font-size: 1.05rem;
+        color: var(--text);
+      }
+      .card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.94rem;
+      }
+      .tag {
+        display: inline-block;
+        margin-bottom: 10px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #062531;
+        background: var(--primary-2);
+      }
+      .tag.warn { background: var(--warn); }
+
+      pre {
+        margin: 18px 0;
+        padding: 16px 18px;
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: rgba(5, 13, 21, 0.92);
+        color: #d9ecff;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.85rem;
+        line-height: 1.55;
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.88em;
+        color: var(--primary);
+      }
+
+      .footer-note {
+        margin-top: 96px;
+        padding-top: 28px;
+        border-top: 1px solid var(--line);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      .video-showcase {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 260px;
+        gap: 24px;
+        align-items: center;
+      }
+
+      @media (max-width: 1260px) {
+        .section-rail { display: none; }
+      }
+      @media (max-width: 860px) {
+        .hero,
+        .context-list,
+        .grid-2,
+        .video-showcase {
+          grid-template-columns: 1fr;
+        }
+        main { padding: 60px 20px 80px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="header">
+      <div class="header-inner">
+        <a class="brand" href="index.html">Arularasan Deivassigamani</a>
+        <a class="back" href="index.html">&larr; Back to home</a>
+      </div>
+    </header>
+
+    <nav class="section-rail" aria-label="Page sections">
+      <a href="#why" class="is-active">Why Local</a>
+      <a href="#models">Model Choice</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#friction">What Broke</a>
+      <a href="#live-run">Live Run</a>
+      <a href="#shorts">30s Shorts Flow</a>
+    </nav>
+
+    <main>
+      <section class="hero" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">Hands-On Build Log &middot; Local AI Video</p>
+          <h1 id="page-title">Running Text-to-Video Locally on a 24 GB Mac</h1>
+          <p class="lede">
+            Most AI video workflows assume you're sending prompts to a third-party cloud API. I wanted to own the
+            entire stack locally&mdash;from text conditioning to audio/video decoding and final stitching&mdash;on a
+            single 24 GB Mac. Here is what actually worked, what broke, and the exact setup that got my first 9:16
+            clip rendered.
+          </p>
+          <div class="meta-row">
+            <span class="pill">Apple Silicon (24 GB Unified RAM)</span>
+            <span class="pill">LTX-2.5 22B Distilled (GGUF)</span>
+            <span class="pill">ComfyUI + Metal MPS</span>
+            <span class="pill">ffmpeg</span>
+          </div>
+          <div class="actions">
+            <a class="button primary" href="#architecture">See the architecture</a>
+            <a class="button secondary" href="#friction">Read what broke</a>
+          </div>
+        </div>
+        <div class="hero-media">
+          <img
+            src="local-ai-video-mac.jpg"
+            alt="Minimalist Apple Silicon Mac displaying a 9:16 vertical video preview with audio waveforms"
+            loading="eager"
+          />
+          <div class="hero-caption">
+            Local 9:16 video + audio generation running on Apple Silicon (PyTorch MPS).
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="why">
+        <p class="eyebrow">01 &middot; The Constraint</p>
+        <h2>Why I wanted it offline, and the 24 GB reality</h2>
+        <div class="prose">
+          <p>
+            Cloud video APIs are convenient until you're iterating on a new channel and burning credits on 15 test
+            prompts just to nail pacing. I had a Mac with <strong>24 GB of unified memory</strong> sitting on my desk,
+            so I set a simple rule: keep everything free, open-weight, and local.
+          </p>
+          <p>
+            The catch with Apple Silicon is that macOS, the CPU, and the Metal GPU all share that same 24 GB pool.
+            Once macOS takes ~4&ndash;5 GB, you're working with roughly <strong>19 GB of headroom</strong>. Unquantized
+            BF16 video models (often 35&ndash;40 GB just for the transformer) are completely out of reach&mdash;you have
+            to quantize aggressively and stage models in and out of memory.
+          </p>
+        </div>
+
+        <blockquote class="principle">
+          You don't need a data-center GPU to experiment with AI video&mdash;you need GGUF quantization, an 8-step
+          distilled schedule, and realistic clip lengths.
+        </blockquote>
+      </section>
+
+      <section class="band" id="models">
+        <p class="eyebrow">02 &middot; Choosing the Model</p>
+        <h2>Why I picked LTX-2.5 over Wan 2.2 and HunyuanVideo</h2>
+        <p class="intro">
+          I compared the three open-weight contenders that actually run on consumer hardware right now. All three are
+          strong, but they optimize for different things.
+        </p>
+
+        <ul class="context-list">
+          <li>
+            <strong>LTX-2.5 (My Pick)</strong>
+            <span>
+              22B Distilled model quantized to GGUF. Supports native 9:16 vertical framing and generates
+              <strong>synchronized video + audio</strong> in a single pass. Commercial-friendly up to $10M ARR.
+            </span>
+          </li>
+          <li>
+            <strong>Wan 2.2 (TI2V-5B)</strong>
+            <span>
+              Apache 2.0 license with zero restrictions and great motion coherence. Strong runner-up for image-to-video
+              chaining, though it has no native audio out of the box.
+            </span>
+          </li>
+          <li>
+            <strong>HunyuanVideo 1.5</strong>
+            <span>
+              8.3B parameters with great cinematic lighting, but heavier to squeeze into 24 GB unified memory alongside
+              macOS and text encoders.
+            </span>
+          </li>
+        </ul>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <h3 class="diagram-title">24 GB Unified Memory Budget (Staged Execution)</h3>
+            <span class="diagram-sub">ComfyUI unloads the text encoder before running the diffusion pass</span>
+          </div>
+          <svg viewBox="0 0 880 210" role="img" aria-label="24 GB Unified Memory allocation diagram">
+            <rect x="0" y="0" width="880" height="210" rx="12" fill="rgba(7, 17, 27, 0.7)" />
+            <!-- Total 24 GB bar -->
+            <text x="24" y="34" fill="#afc2d9" font-size="12" font-family="Inter, sans-serif">
+              STAGE 1 &middot; PROMPT ENCODING (TEXT ENCODER LOADED)
+            </text>
+            <rect x="24" y="46" width="832" height="34" rx="8" fill="rgba(255,255,255,0.04)" stroke="rgba(145,175,203,0.25)" />
+            <rect x="24" y="46" width="160" height="34" rx="8" fill="rgba(145, 175, 203, 0.25)" />
+            <text x="104" y="67" text-anchor="middle" fill="#ebf2ff" font-size="12" font-weight="700">macOS (~4.5 GB)</text>
+            <rect x="188" y="46" width="272" height="34" rx="6" fill="rgba(152, 168, 255, 0.35)" stroke="#98a8ff" />
+            <text x="324" y="67" text-anchor="middle" fill="#ebf2ff" font-size="12" font-weight="700">Gemma 4 12B Q4_K_M (7.8 GB)</text>
+            <text x="650" y="67" text-anchor="middle" fill="#afc2d9" font-size="12">~11.7 GB Free Headroom</text>
+
+            <text x="24" y="118" fill="#afc2d9" font-size="12" font-family="Inter, sans-serif">
+              STAGE 2 &middot; VIDEO + AUDIO DIFFUSION &amp; VAE DECODE
+            </text>
+            <rect x="24" y="130" width="832" height="34" rx="8" fill="rgba(255,255,255,0.04)" stroke="rgba(145,175,203,0.25)" />
+            <rect x="24" y="130" width="160" height="34" rx="8" fill="rgba(145, 175, 203, 0.25)" />
+            <text x="104" y="151" text-anchor="middle" fill="#ebf2ff" font-size="12" font-weight="700">macOS (~4.5 GB)</text>
+            <rect x="188" y="130" width="388" height="34" rx="6" fill="rgba(119, 215, 255, 0.28)" stroke="#77d7ff" />
+            <text x="382" y="151" text-anchor="middle" fill="#ebf2ff" font-size="12" font-weight="700">LTX-2.5 UD-Q3_K_XL (11.2 GB)</text>
+            <rect x="580" y="130" width="68" height="34" rx="6" fill="rgba(142, 240, 199, 0.28)" stroke="#8ef0c7" />
+            <text x="614" y="151" text-anchor="middle" fill="#ebf2ff" font-size="11" font-weight="700">VAEs</text>
+            <text x="752" y="151" text-anchor="middle" fill="#8ef0c7" font-size="12">~6.6 GB Buffer</text>
+
+            <text x="24" y="192" fill="#8ef0c7" font-size="11.5" font-family="Inter, sans-serif">
+              Key: Unquantized BF16 (39 GB + 24 GB) won't boot on 24 GB. GGUF keeps both stages comfortably in RAM.
+            </text>
+          </svg>
+        </div>
+      </section>
+
+      <section class="band" id="architecture">
+        <p class="eyebrow">03 &middot; The Architecture</p>
+        <h2>How the local pipeline fits together</h2>
+        <p class="intro">
+          Everything runs inside a dedicated Python 3.12 virtual environment with ComfyUI, three custom node packs, and
+          <code>ffmpeg</code> installed via Homebrew.
+        </p>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <h3 class="diagram-title">End-to-End Local Generation Architecture</h3>
+            <span class="diagram-sub">100% offline once weights are cached on disk</span>
+          </div>
+          <svg viewBox="0 0 920 260" role="img" aria-label="End-to-end ComfyUI LTX-2.5 architecture diagram">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#77d7ff" />
+              </marker>
+            </defs>
+            <rect x="0" y="0" width="920" height="260" rx="12" fill="rgba(7, 17, 27, 0.7)" />
+
+            <!-- Prompt -->
+            <rect x="20" y="42" width="150" height="68" rx="10" fill="rgba(15, 27, 39, 0.95)" stroke="#77d7ff" stroke-width="1.5" />
+            <text x="95" y="70" text-anchor="middle" fill="#ebf2ff" font-size="12.5" font-weight="700">Text Prompt</text>
+            <text x="95" y="90" text-anchor="middle" fill="#afc2d9" font-size="10.5">Scene + Sound Cues</text>
+
+            <!-- Gemma 4 -->
+            <rect x="205" y="42" width="175" height="68" rx="10" fill="rgba(15, 27, 39, 0.95)" stroke="#98a8ff" stroke-width="1.5" />
+            <text x="292" y="68" text-anchor="middle" fill="#ebf2ff" font-size="12.5" font-weight="700">Gemma 4 12B GGUF</text>
+            <text x="292" y="88" text-anchor="middle" fill="#afc2d9" font-size="10.5">CLIPLoaderGGUF (ltxv)</text>
+
+            <!-- Empty Latents -->
+            <rect x="205" y="150" width="175" height="68" rx="10" fill="rgba(15, 27, 39, 0.95)" stroke="rgba(145,175,203,0.45)" />
+            <text x="292" y="176" text-anchor="middle" fill="#ebf2ff" font-size="12" font-weight="700">9:16 + Audio Latents</text>
+            <text x="292" y="196" text-anchor="middle" fill="#afc2d9" font-size="10.5">576&times;1024 &middot; 24 fps</text>
+
+            <!-- LTX 2.5 -->
+            <rect x="425" y="86" width="190" height="86" rx="12" fill="rgba(119, 215, 255, 0.12)" stroke="#77d7ff" stroke-width="2" />
+            <text x="520" y="116" text-anchor="middle" fill="#77d7ff" font-size="13" font-weight="800">LTX-2.5 22B Distilled</text>
+            <text x="520" y="136" text-anchor="middle" fill="#ebf2ff" font-size="11">UD-Q3_K_XL (Metal MPS)</text>
+            <text x="520" y="154" text-anchor="middle" fill="#afc2d9" font-size="10.5">8-Step Euler Ancestral</text>
+
+            <!-- Video VAE -->
+            <rect x="660" y="42" width="120" height="68" rx="10" fill="rgba(15, 27, 39, 0.95)" stroke="#8ef0c7" stroke-width="1.5" />
+            <text x="720" y="70" text-anchor="middle" fill="#ebf2ff" font-size="12" font-weight="700">Video VAE</text>
+            <text x="720" y="90" text-anchor="middle" fill="#afc2d9" font-size="10.5">Tiled Decode</text>
+
+            <!-- Audio VAE -->
+            <rect x="660" y="150" width="120" height="68" rx="10" fill="rgba(15, 27, 39, 0.95)" stroke="#8ef0c7" stroke-width="1.5" />
+            <text x="720" y="178" text-anchor="middle" fill="#ebf2ff" font-size="12" font-weight="700">Audio VAE</text>
+            <text x="720" y="198" text-anchor="middle" fill="#afc2d9" font-size="10.5">Vocoder Decode</text>
+
+            <!-- MP4 Output -->
+            <rect x="815" y="95" width="88" height="68" rx="10" fill="rgba(142, 240, 199, 0.14)" stroke="#8ef0c7" stroke-width="1.5" />
+            <text x="859" y="125" text-anchor="middle" fill="#8ef0c7" font-size="12.5" font-weight="800">MP4</text>
+            <text x="859" y="143" text-anchor="middle" fill="#ebf2ff" font-size="10.5">H.264+AAC</text>
+
+            <!-- Arrows -->
+            <line x1="170" y1="76" x2="200" y2="76" stroke="#77d7ff" stroke-width="1.6" marker-end="url(#arrow)" />
+            <line x1="380" y1="76" x2="422" y2="112" stroke="#77d7ff" stroke-width="1.6" marker-end="url(#arrow)" />
+            <line x1="380" y1="184" x2="422" y2="148" stroke="#77d7ff" stroke-width="1.6" marker-end="url(#arrow)" />
+            <line x1="615" y1="112" x2="656" y2="76" stroke="#77d7ff" stroke-width="1.6" marker-end="url(#arrow)" />
+            <line x1="615" y1="148" x2="656" y2="184" stroke="#77d7ff" stroke-width="1.6" marker-end="url(#arrow)" />
+            <line x1="780" y1="76" x2="812" y2="116" stroke="#77d7ff" stroke-width="1.6" marker-end="url(#arrow)" />
+            <line x1="780" y1="184" x2="812" y2="144" stroke="#77d7ff" stroke-width="1.6" marker-end="url(#arrow)" />
+          </svg>
+        </div>
+
+        <pre>ComfyUI/
+├── .venv/                       # Python 3.12 + PyTorch 2.15 (Apple MPS)
+├── custom_nodes/
+│   ├── ComfyUI-Manager/
+│   ├── ComfyUI-GGUF/            # Patched loader.py for gemma4 + LTX-2.5 BF16 registers
+│   └── ComfyUI-VideoHelperSuite/
+├── models/
+│   ├── diffusion_models/ltx-2.5-22b-distilled-UD-Q3_K_XL.gguf   (11.18 GB)
+│   ├── text_encoders/gemma4-12b-with-proj-ltx-2.5-Q4_K_M.gguf   (7.84 GB)
+│   └── vae/
+│       ├── ltx-2.5-video-vae-conv-bf16.safetensors              (1.35 GB)
+│       └── ltx-2.5-audio-vae-bf16.safetensors                   (0.34 GB)
+└── user/default/workflows/
+    └── ltx25_shorts_9x16.json   # Clean 20-node workflow, 0 missing nodes</pre>
+      </section>
+
+      <section class="band" id="friction">
+        <p class="eyebrow">04 &middot; The Real Engineering Work</p>
+        <h2>Three things that broke before my first 2-second clip</h2>
+        <p class="intro">
+          Setting up open-source video models rarely works on the first click. These were the actual snags I hit and how
+          I got past them.
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <span class="tag warn">Snag 1 &middot; Hugging Face 401/403</span>
+            <h3>Gated text encoder weights</h3>
+            <p>
+              The transformer GGUF downloaded unauthenticated from Unsloth, but the Gemma 4 12B text encoder with
+              LTX-2.5 projection heads was gated. Passing a read-only <code>HF_TOKEN</code> after accepting the repo
+              terms unblocked it immediately.
+            </p>
+          </div>
+
+          <div class="card">
+            <span class="tag warn">Snag 2 &middot; Missing Nodes</span>
+            <h3>Community workflows using DynamicVRAM forks</h3>
+            <p>
+              Several public LTX-2.5 GGUF workflows referenced <code>UnetLoaderGGUFDynamicVRAM</code> from a custom
+              fork. Swapping to a clean 20-node graph using standard <code>UnetLoaderGGUF</code> and
+              <code>CLIPLoaderGGUF</code> eliminated every missing-node error.
+            </p>
+          </div>
+
+          <div class="card">
+            <span class="tag">Snag 3 &middot; Root Cause Fix</span>
+            <h3>&ldquo;Model not supported&rdquo; on Gemma 4</h3>
+            <p>
+              On the first run, <code>ComfyUI-GGUF</code> rejected the text encoder because <code>gemma4</code>
+              wasn't in <code>TXT_ARCH_LIST</code> yet, and LTX-2.5's raw BF16 learnable registers needed explicit
+              dequantization in <code>loader.py</code>. Applying the Gemma 4 patch fixed both cleanly.
+            </p>
+          </div>
+
+          <div class="card">
+            <span class="tag">Security Habit</span>
+            <h3>Avoiding pickle checkpoints</h3>
+            <p>
+              I stuck strictly to <code>.safetensors</code> and <code>.gguf</code> weights instead of legacy
+              <code>.ckpt</code>/<code>.pt</code> files, so loading third-party models can't execute arbitrary Python
+              code.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="live-run">
+        <p class="eyebrow">05 &middot; Proof It Runs</p>
+        <h2>First 2-second 9:16 render (with sound)</h2>
+        <p class="intro">
+          Here is the actual run in ComfyUI on my 24 GB Mac. Generating 49 frames (2 seconds at 24 fps,
+          <code>576&times;1024</code>) with synchronized ocean-wave audio took <strong>1861.81s (~31 minutes)</strong>
+          end-to-end&mdash;slow compared to a cloud H100, but completely free and private on my own desk.
+        </p>
+
+        <div class="grid-2">
+          <figure class="hero-media" style="margin: 0;">
+            <img
+              src="ltx25-comfyui-workflow.jpg"
+              alt="ComfyUI running the 20-node LTX-2.5 9:16 GGUF workflow"
+              loading="lazy"
+            />
+            <figcaption class="hero-caption">
+              Full 20-node <code>ltx25_shorts_9x16</code> graph running <code>SamplerCustomAdvanced</code> on Metal MPS.
+            </figcaption>
+          </figure>
+
+          <figure class="hero-media" style="margin: 0;">
+            <img
+              src="ltx25-comfyui-output.jpg"
+              alt="Completed LTX-2.5 9:16 video preview in ComfyUI Job History showing 1861.81s runtime"
+              loading="lazy"
+            />
+            <figcaption class="hero-caption">
+              Job History showing the completed <code>576&times;1024</code> red-kite clip in 1861.81s.
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="diagram-card video-showcase">
+          <div>
+            <h3 class="diagram-title" style="margin-bottom: 8px;">Actual Generated Output (MP4, H.264 + Audio)</h3>
+            <p style="margin: 0 0 12px; color: var(--muted); font-size: 0.94rem;">
+              Prompt: <em>&ldquo;A red kite flying above a calm blue sea at sunrise, gentle wind, natural motion,
+              cinematic wide shot. Soft ocean waves and distant seabirds are audible.&rdquo;</em>
+            </p>
+            <p style="margin: 0; color: var(--muted); font-size: 0.88rem;">
+              Unmute the player to hear the generated ocean-wave audio track decoded by the LTX-2.5 Audio VAE alongside
+              the video frames.
+            </p>
+          </div>
+          <div class="hero-media" style="border-radius: 16px;">
+            <video controls playsinline loop preload="metadata" style="display: block; width: 100%; height: auto;">
+              <source src="ltx25-sample-clip.mp4" type="video/mp4" />
+              Your browser does not support HTML5 video.
+            </video>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="shorts">
+        <p class="eyebrow">06 &middot; Scaling to 30 Seconds</p>
+        <h2>How 2-second clips turn into a 30-second YouTube Short</h2>
+        <div class="prose">
+          <p>
+            No local consumer setup generates a coherent 30-second video in one pass. Instead, I generate
+            <strong>3&ndash;5 second clips at 576&times;1024</strong> (or chain scenes with Image-to-Video using the
+            last frame of the previous clip), then stitch and upscale them offline with <code>ffmpeg</code>.
+          </p>
+        </div>
+
+        <div class="diagram-card">
+          <div class="diagram-header">
+            <h3 class="diagram-title">30-Second YouTube Shorts Assembly Flow</h3>
+            <span class="diagram-sub">Generate fast at 576&times;1024 &rarr; upscale once at the end to 1080&times;1920</span>
+          </div>
+          <svg viewBox="0 0 880 140" role="img" aria-label="30 second YouTube Shorts stitching and upscaling flow">
+            <defs>
+              <marker id="arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#8ef0c7" />
+              </marker>
+            </defs>
+            <rect x="0" y="0" width="880" height="140" rx="12" fill="rgba(7, 17, 27, 0.7)" />
+
+            <rect x="20" y="34" width="180" height="72" rx="10" fill="rgba(15, 27, 39, 0.95)" stroke="#77d7ff" />
+            <text x="110" y="64" text-anchor="middle" fill="#ebf2ff" font-size="12" font-weight="700">6&ndash;8 Short Clips</text>
+            <text x="110" y="84" text-anchor="middle" fill="#afc2d9" font-size="10.5">576&times;1024 &middot; 3&ndash;5s each</text>
+
+            <rect x="245" y="34" width="185" height="72" rx="10" fill="rgba(15, 27, 39, 0.95)" stroke="#98a8ff" />
+            <text x="337" y="64" text-anchor="middle" fill="#ebf2ff" font-size="12" font-weight="700">ffmpeg concat</text>
+            <text x="337" y="84" text-anchor="middle" fill="#afc2d9" font-size="10.5">Stitch + Voiceover / Music</text>
+
+            <rect x="475" y="34" width="190" height="72" rx="10" fill="rgba(15, 27, 39, 0.95)" stroke="#8ef0c7" />
+            <text x="570" y="64" text-anchor="middle" fill="#ebf2ff" font-size="12" font-weight="700">Upscale (Lanczos)</text>
+            <text x="570" y="84" text-anchor="middle" fill="#afc2d9" font-size="10.5">Scale to 1080&times;1920 HD</text>
+
+            <rect x="710" y="34" width="150" height="72" rx="10" fill="rgba(142, 240, 199, 0.14)" stroke="#8ef0c7" stroke-width="1.5" />
+            <text x="785" y="64" text-anchor="middle" fill="#8ef0c7" font-size="12.5" font-weight="800">30s Short</text>
+            <text x="785" y="84" text-anchor="middle" fill="#ebf2ff" font-size="10.5">Ready for YouTube</text>
+
+            <line x1="200" y1="70" x2="241" y2="70" stroke="#8ef0c7" stroke-width="1.6" marker-end="url(#arrow2)" />
+            <line x1="430" y1="70" x2="471" y2="70" stroke="#8ef0c7" stroke-width="1.6" marker-end="url(#arrow2)" />
+            <line x1="665" y1="70" x2="706" y2="70" stroke="#8ef0c7" stroke-width="1.6" marker-end="url(#arrow2)" />
+          </svg>
+        </div>
+
+        <pre>ffmpeg -f concat -safe 0 -i clips.txt -c copy short_30s.mp4
+ffmpeg -i short_30s.mp4 -vf "scale=1080:1920:flags=lanczos" -c:a copy short_30s_1080p.mp4</pre>
+      </section>
+
+      <footer class="footer-note">
+        <span>Built &amp; documented by Arularasan Deivassigamani</span>
+        <a class="back" href="index.html">&larr; Back to adeivass.dev</a>
+      </footer>
+    </main>
+
+    <script>
+      const sections = [...document.querySelectorAll("section.band")];
+      const railLinks = [...document.querySelectorAll(".section-rail a")];
+      const setActive = () => {
+        const y = window.scrollY + 180;
+        let current = sections[0]?.id;
+        for (const s of sections) {
+          if (s.offsetTop <= y) current = s.id;
+        }
+        for (const a of railLinks) {
+          a.classList.toggle("is-active", a.getAttribute("href") === `#${current}`);
+        }
+      };
+      window.addEventListener("scroll", setActive, { passive: true });
+      setActive();
+    </script>
+    <script src="ask-arul-widget.js" defer></script>
+  </body>
+</html>
