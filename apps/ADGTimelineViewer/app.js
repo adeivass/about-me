@@ -60,6 +60,7 @@
     visibleMonth: null,
     map: null,
     mapLoaded: false,
+    baseStyleLayers: [],
     routeFeatures: [],
     routeUpdateAt: 0,
     markerUpdateAt: 0,
@@ -491,6 +492,7 @@
     }
     if (state.map) state.map.remove();
     state.mapLoaded = false;
+    state.baseStyleLayers = [];
     state.map = new maplibregl.Map({
       container: "map",
       style: "https://tiles.openfreemap.org/styles/liberty",
@@ -503,11 +505,47 @@
     state.map.once("load", () => {
       state.mapLoaded = true;
       $("#map-fallback").classList.add("hidden");
+      installSatelliteLayer();
       drawMap();
     });
     state.map.on("error", () => {
       $("#map-fallback").classList.remove("hidden");
     });
+  }
+
+  function installSatelliteLayer() {
+    const baseLayers = state.map.getStyle().layers || [];
+    state.baseStyleLayers = baseLayers.map((layer) => ({
+      id: layer.id,
+      type: layer.type,
+      visibility: layer.layout?.visibility ?? "visible",
+    }));
+    const firstOverlayId = baseLayers.find((layer) => layer.type === "line" || layer.type === "symbol")?.id;
+    state.map.addSource("satellite-imagery", {
+      type: "raster",
+      tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+      tileSize: 256,
+      attribution: "Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community",
+    });
+    state.map.addLayer({
+      id: "satellite-imagery",
+      type: "raster",
+      source: "satellite-imagery",
+      layout: { visibility: "none" },
+    }, firstOverlayId);
+    updateMapView();
+  }
+
+  function updateMapView() {
+    if (!state.mapLoaded || !state.map?.getLayer("satellite-imagery")) return;
+    const satellite = $("#map-view").value === "satellite";
+    state.map.setLayoutProperty("satellite-imagery", "visibility", satellite ? "visible" : "none");
+    for (const layer of state.baseStyleLayers) {
+      if (!state.map.getLayer(layer.id)) continue;
+      const visible = layer.visibility === "visible" && (!satellite || layer.type === "line" || layer.type === "symbol");
+      state.map.setLayoutProperty(layer.id, "visibility", visible ? "visible" : "none");
+    }
+    $("#satellite-attribution").hidden = !satellite;
   }
 
   function showWorkspace() {
@@ -2664,6 +2702,7 @@
     if (!playback.followCamera) fitPlaybackOverview(0);
     updatePlaybackPosition(playback.progress);
   });
+  $("#map-view").addEventListener("change", updateMapView);
   $("#fit-map").addEventListener("click", () => {
     if (state.playback.track.length) fitPlaybackOverview();
     else drawMap();

@@ -166,6 +166,13 @@
           </div>
           <div class="map-toolbar" aria-label="Map format, playback, and export">
             <div class="map-toolbar-select-group">
+              <label for="map-view">Map view</label>
+              <select id="map-view" aria-label="Map view">
+                <option value="street" selected>Street</option>
+                <option value="satellite">Satellite</option>
+              </select>
+            </div>
+            <div class="map-toolbar-select-group">
               <label for="map-aspect">Map format</label>
               <select id="map-aspect" aria-label="Map aspect ratio">
                 <option value="phone">Phone · 9:16</option>
@@ -240,7 +247,7 @@
                   <option value="4">4×</option>
                 </select>
               </div>
-              <div class="map-attribution"><a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · © <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors</div>
+              <div class="map-attribution"><a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · © <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors<span id="satellite-attribution" hidden> · Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community</span></div>
               <div id="map-fallback" class="map-fallback hidden">
                 <div class="fallback-grid" aria-hidden="true"></div>
                 <div class="map-fallback-card">
@@ -304,6 +311,6 @@
       </footer>
     </main>
     <script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js" crossorigin=""></script>
-    <script src="app.js?v=share-generated-export-20261230-1"></script>
+    <script src="app.js?v=satellite-view-20261230-1"></script>
   </body>
 </html>
